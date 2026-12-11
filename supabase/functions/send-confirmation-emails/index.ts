@@ -5,8 +5,8 @@
 //
 // Secrets come from the function environment or Supabase Vault. Nothing here is ever logged except ids and error text.
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { composeEmail } from './status-emails.ts'
-import { buildSendBody, classifyResendError, processOutbox, type Deps, type OutboxJob, type SendResult } from './logic.ts'
+import { ADMIN_TEMPLATES, composeEmail } from './status-emails.ts'
+import { adminRecipients, buildSendBody, classifyResendError, processOutbox, type Deps, type OutboxJob, type SendResult } from './logic.ts'
 
 const env = (name: string, fallback = ''): string => Deno.env.get(name) ?? fallback
 const intEnv = (name: string, fallback: number): number => {
@@ -60,6 +60,8 @@ Deno.serve(async (req) => {
   }
   const replyTo = await setting('EMAIL_REPLY_TO', 'email_reply_to')
   const contactEmail = await setting('CONTACT_EMAIL', 'contact_email')
+  // Extra administrators who also get every admin email (evidence submitted, interest in an opportunity).
+  const extraAdmins = await setting('ADMIN_EXTRA_NOTIFY_EMAILS', 'admin_extra_notify_emails')
   const siteUrl = env('SITE_URL', 'https://register.nexuse.org')
   const maxAttempts = intEnv('EMAIL_MAX_ATTEMPTS', 5)
   const dailyCap = intEnv('EMAIL_DAILY_CAP', 100)
@@ -125,7 +127,7 @@ Deno.serve(async (req) => {
             'Idempotency-Key': `nexus-e-confirmation/outbox-${job.id}`,
           },
           body: JSON.stringify(
-            buildSendBody({ from, to: job.to_email, subject: email.subject, html: email.html, text: email.text, replyTo }),
+            buildSendBody({ from, to: (ADMIN_TEMPLATES as string[]).includes(job.template) ? adminRecipients(job.to_email, extraAdmins) : job.to_email, subject: email.subject, html: email.html, text: email.text, replyTo }),
           ),
         })
         const body = await res.json().catch(() => null)

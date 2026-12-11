@@ -91,3 +91,20 @@ export function buildTest(adminUrl: string): Email {
 
 /** More than five waiting at once means a busy hour: one summary instead of many emails. */
 export const needsSummary = (count: number) => count > SUMMARY_THRESHOLD
+
+const EMAIL_SHAPE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/
+
+/**
+ * The admin addresses for a notification: the main address plus any extra admins, from settings such as "a@x.org, b@y.org".
+ * Split on commas, semicolons, spaces or new lines, lowercased, invalid ones dropped, repeats removed, at most 5, main address first.
+ * (The same rule as adminRecipients in send-confirmation-emails/logic.ts: a deployed function can only import its own folder.)
+ */
+export function adminRecipients(primary: string, extras: string, max = 5): string[] {
+  const seen = new Set<string>()
+  for (const part of `${primary} ${extras}`.split(/[\s,;]+/)) {
+    const email = part.trim().toLowerCase()
+    if (email && EMAIL_SHAPE.test(email)) seen.add(email)
+    if (seen.size >= max) break
+  }
+  return [...seen]
+}

@@ -6,9 +6,10 @@
 // waits for any of this.
 //
 // The admin address is read from public.verification_settings (registration_notify_email). It is not in the code.
+// More administrators can be added in the setting admin_extra_notify_emails (comma separated); they get the same email.
 // Secrets come from the function environment or Supabase Vault. Nothing but ids and error text is logged.
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { buildSingle, buildSummary, buildTest, needsSummary, type Registration } from './compose.ts'
+import { adminRecipients, buildSingle, buildSummary, buildTest, needsSummary, type Registration } from './compose.ts'
 
 const env = (name: string, fallback = ''): string => Deno.env.get(name) ?? fallback
 const MAX_ATTEMPTS = 5
@@ -53,8 +54,10 @@ Deno.serve(async (req) => {
   const testMode = body.mode === 'test'
 
   if ((await setting('registration_notify_enabled')) === 'false' && !testMode) return json({ ok: true, skipped: 'disabled' })
-  const to = await setting('registration_notify_email')
-  if (!to) return json({ ok: true, skipped: 'no_address' })
+  const primaryTo = await setting('registration_notify_email')
+  // Extra administrators who also get the registration email.
+  const recipients = adminRecipients(primaryTo, env('ADMIN_EXTRA_NOTIFY_EMAILS') || (await setting('admin_extra_notify_emails')))
+  if (!recipients.length) return json({ ok: true, skipped: 'no_address' })
 
   const apiKey = await secret('RESEND_API_KEY', 'resend_api_key')
   if (!apiKey) {
@@ -70,7 +73,7 @@ Deno.serve(async (req) => {
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
-        body: JSON.stringify({ from, to: [to], subject: email.subject, html: email.html, text: email.text, ...(replyTo ? { reply_to: replyTo } : {}) }),
+        body: JSON.stringify({ from, to: recipients, subject: email.subject, html: email.html, text: email.text, ...(replyTo ? { reply_to: replyTo } : {}) }),
       })
       const data = await res.json().catch(() => null)
       if (res.ok && data?.id) return { ok: true as const, id: String(data.id) }

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildSingle, buildSummary, buildTest, formatTime, needsSummary, type Registration } from './compose.ts'
+import { adminRecipients, buildSingle, buildSummary, buildTest, formatTime, needsSummary, type Registration } from './compose.ts'
 import { composeEmail } from '../send-confirmation-emails/status-emails.ts'
 
 const reg = (n: number): Registration => ({
@@ -76,4 +76,10 @@ test('times are shown in Lagos time', () => {
 test('html is escaped', () => {
   const r = { ...reg(1), primaryExpertise: '<script>x</script>' }
   assert.doesNotMatch(buildSingle(r, 1, URL_).html, /<script>/)
+})
+
+test('adminRecipients: main admin first, extra admins added, invalid and repeated addresses dropped', () => {
+  assert.deepEqual(adminRecipients('owner@x.org', 'second@y.org, third@z.com'), ['owner@x.org', 'second@y.org', 'third@z.com'])
+  assert.deepEqual(adminRecipients('owner@x.org', 'Owner@X.org nonsense'), ['owner@x.org'])
+  assert.deepEqual(adminRecipients('', ''), [])
 })

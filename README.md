@@ -230,6 +230,7 @@ These live in `public.verification_settings` (readable by administrators only). 
 | `email_reply_to` | `EMAIL_REPLY_TO` | The Reply-To header on every email: registration confirmation, sign-in codes and the four status emails. Replies from experts land here. |
 | `contact_email` | `CONTACT_EMAIL` | The address named in the Not verified email ("please write to ..."). |
 | `opportunity_notify_email` | none | Where the "an expert is interested" email goes. Starts as the contact address. Leave it empty to turn those emails off. |
+| `admin_extra_notify_emails` | `ADMIN_EXTRA_NOTIFY_EMAILS` | Extra administrators (comma separated, up to 4 more) who also get every admin email: new registration, evidence submitted, an expert interested in an opportunity. Empty by default. |
 | `allowed_origins_extra` | none | Optional. Extra web addresses (comma separated) allowed to call the Edge Functions, such as a Vercel preview address. Not set in production. |
 
 All of the first three are currently set to the owner's own address (never shown on the site). To change them, in the SQL editor:
@@ -237,6 +238,15 @@ All of the first three are currently set to the owner's own address (never shown
 ```sql
 update public.verification_settings set value = 'help@nexuse.org' where key in ('email_reply_to', 'contact_email', 'opportunity_notify_email');
 ```
+
+To add a second administrator (they receive the same emails as the first, at the same time):
+
+```sql
+update public.verification_settings set value = 'second.admin@example.com' where key = 'admin_extra_notify_emails';
+-- or several: 'one@example.com, two@example.com'
+```
+
+The migration `20261022000001_admin_extra_notify.sql` creates the setting. After running it, deploy `send-confirmation-emails` and `notify-registrations` again.
 
 `rejected_retention_days` (default 30) lives in the same table.
 

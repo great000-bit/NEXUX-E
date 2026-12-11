@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { backoffSeconds, classifyResendError, processOutbox, type Deps, type OutboxJob, type SendResult } from './logic.ts'
+import { adminRecipients, backoffSeconds, buildSendBody, classifyResendError, parseRecipients, processOutbox, type Deps, type OutboxJob, type SendResult } from './logic.ts'
 import { buildEmail, greetingName, SUBJECT } from './email.ts'
 
 type Row = OutboxJob & { status: string; error?: string; providerId?: string; waiting?: boolean }
@@ -179,4 +179,22 @@ test('email: escapes markup in names and handles titles sensibly', () => {
   assert.equal(greetingName('Dr', 'Dr Ada Obi'), 'Dr Ada Obi')
   assert.equal(greetingName('Prof', 'Okon Bassey'), 'Prof Okon Bassey')
   assert.equal(greetingName('Other', 'Okon Bassey'), 'Okon Bassey')
+})
+
+test('parseRecipients: splits, lowercases, drops invalid addresses and repeats, keeps at most five', () => {
+  assert.deepEqual(parseRecipients('A@x.org, b@y.org; a@x.org  not-an-email\nc@z.com'), ['a@x.org', 'b@y.org', 'c@z.com'])
+  assert.deepEqual(parseRecipients(''), [])
+  assert.equal(parseRecipients('1@a.io 2@a.io 3@a.io 4@a.io 5@a.io 6@a.io').length, 5)
+})
+
+test('adminRecipients: the main admin stays first, extras follow, a repeat is sent once', () => {
+  assert.deepEqual(adminRecipients('owner@x.org', 'second@y.org'), ['owner@x.org', 'second@y.org'])
+  assert.deepEqual(adminRecipients('owner@x.org', 'OWNER@x.org, second@y.org'), ['owner@x.org', 'second@y.org'])
+  assert.deepEqual(adminRecipients('owner@x.org', ''), ['owner@x.org'])
+})
+
+test('buildSendBody accepts one address or a list', () => {
+  const base = { from: 'a@b.c', subject: 's', html: 'h', text: 't' }
+  assert.deepEqual(buildSendBody({ ...base, to: 'x@y.z' }).to, ['x@y.z'])
+  assert.deepEqual(buildSendBody({ ...base, to: ['x@y.z', 'p@q.r'] }).to, ['x@y.z', 'p@q.r'])
 })

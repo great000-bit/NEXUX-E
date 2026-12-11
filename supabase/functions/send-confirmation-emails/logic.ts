@@ -151,13 +151,34 @@ export async function processOutbox(deps: Deps): Promise<Summary> {
 }
 
 /** The JSON body for Resend. A Reply-To header is added only when an address is configured. */
-export function buildSendBody(i: { from: string; to: string; subject: string; html: string; text: string; replyTo?: string }) {
+export function buildSendBody(i: { from: string; to: string | string[]; subject: string; html: string; text: string; replyTo?: string }) {
   return {
     from: i.from,
-    to: [i.to],
+    to: Array.isArray(i.to) ? i.to : [i.to],
     subject: i.subject,
     html: i.html,
     text: i.text,
     ...(i.replyTo ? { reply_to: i.replyTo } : {}),
   }
+}
+
+const EMAIL_SHAPE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/
+
+/**
+ * Turns a setting such as "a@x.org, b@y.org" into a clean list: split on commas, semicolons, spaces or new lines,
+ * lowercased, anything that does not look like an address dropped, repeats removed, at most `max` kept.
+ */
+export function parseRecipients(raw: string, max = 5): string[] {
+  const seen = new Set<string>()
+  for (const part of String(raw ?? '').split(/[\s,;]+/)) {
+    const email = part.trim().toLowerCase()
+    if (email && EMAIL_SHAPE.test(email)) seen.add(email)
+    if (seen.size >= max) break
+  }
+  return [...seen]
+}
+
+/** The first admin address plus the extra admins, without repeats. The first address always stays first. */
+export function adminRecipients(primary: string, extras: string, max = 5): string[] {
+  return parseRecipients(`${primary} ${extras}`, max)
 }
